@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arrow Rhythm Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        
+        body {
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .arrow-container {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            align-items: center;
+            min-height: 120px;
+        }
+
+        .arrow-box {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            font-size: 2rem;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .arrow-box.active {
+            border-color: #60a5fa;
+            box-shadow: 0 0 15px #3b82f6;
+            transform: scale(1.1);
+        }
+
+        .arrow-box.completed {
+            background: #22c55e;
+            border-color: #4ade80;
+            opacity: 0.5;
+            transform: scale(0.9);
+        }
+
+        .arrow-box.error {
+            background: #ef4444;
+            border-color: #f87171;
+            animation: shake 0.2s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .combo-text {
+            font-size: 3rem;
+            font-weight: bold;
+            background: linear-gradient(to bottom, #fde047, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+        }
+
+        .progress-bar {
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- Audio Elements -->
+    <audio id="bgm" loop>
+        <source src="https://raw.githubusercontent.com/hw25a154-create/Riku/main/maou_bgm_8bit29.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-error">
+        <source src="https://raw.githubusercontent.com/hw25a154-create/Riku/main/maou_se_onepoint32.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-start">
+        <source src="https://raw.githubusercontent.com/hw25a154-create/Riku/main/maou_se_onepoint17.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-success">
+        <!-- 成功（セット完了）時の音 -->
+        <source src="https://raw.githubusercontent.com/hw25a154-create/Riku/main/maou_se_onepoint23.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Game UI -->
+    <div id="game-ui" class="w-full max-w-md text-center">
+        <div class="flex justify-between items-center mb-8 text-xl">
+            <div>SCORE: <span id="score" class="text-blue-400">0</span></div>
+            <div class="flex items-center gap-4">
+                <button id="mute-btn" class="text-gray-400 hover:text-white transition-colors">
+                    <svg id="mute-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                </button>
+                <div>TIME: <span id="timer" class="text-red-400">30.0</span>s</div>
+            </div>
+        </div>
+
+        <div id="combo-display" class="h-20 flex flex-col items-center justify-center mb-4">
+            <div id="combo-count" class="combo-text opacity-0 transition-opacity">0 COMBO</div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full bg-gray-700 h-2 rounded-full mb-12 overflow-hidden">
+            <div id="timer-bar" class="progress-bar h-full bg-blue-500 w-full"></div>
+        </div>
+
+        <!-- Arrows Area -->
+        <div id="arrow-display" class="arrow-container mb-12">
+            <!-- Arrows will be injected here -->
+        </div>
+
+        <!-- Controls Hint -->
+        <div class="text-gray-400 text-sm mb-8">
+            PC: 矢印キー (↑ ↓ ← →)<br>
+            Mobile: 画面のボタンをタップ
+        </div>
+
+        <!-- Mobile Controls -->
+        <div class="grid grid-cols-3 gap-4 max-w-[200px] mx-auto md:hidden">
+            <div></div>
+            <button onclick="handleInput('ArrowUp')" class="bg-gray-800 p-4 rounded-xl active:bg-blue-600">↑</button>
+            <div></div>
+            <button onclick="handleInput('ArrowLeft')" class="bg-gray-800 p-4 rounded-xl active:bg-blue-600">←</button>
+            <button onclick="handleInput('ArrowDown')" class="bg-gray-800 p-4 rounded-xl active:bg-blue-600">↓</button>
+            <button onclick="handleInput('ArrowRight')" class="bg-gray-800 p-4 rounded-xl active:bg-blue-600">→</button>
+        </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="overlay" class="fixed inset-0 bg-slate-900 bg-opacity-90 flex flex-center items-center justify-center z-50 p-6">
+        <div class="bg-slate-800 p-8 rounded-3xl border border-slate-700 shadow-2xl text-center max-w-sm w-full">
+            <h1 class="text-3xl font-bold mb-4 text-blue-400">ARROW RHYTHM</h1>
+            <p id="overlay-msg" class="text-gray-300 mb-8 leading-relaxed">
+                表示される6つの矢印を素早く入力してください！<br>
+                コンボを繋げてハイスコアを目指そう。
+            </p>
+            <button id="start-btn" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 px-8 rounded-xl transition-all transform hover:scale-105 active:scale-95 shadow-lg shadow-blue-900/20">
+                START GAME
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const CONFIG = {
+            gameTime: 30,
+            arrowCount: 6,
+            scorePerSet: 100,
+            comboBonus: 10
+        };
+
+        let state = {
+            score: 0,
+            timeLeft: CONFIG.gameTime,
+            combo: 0,
+            currentIndex: 0,
+            arrows: [],
+            isPlaying: false,
+            timerId: null,
+            isMuted: false
+        };
+
+        const arrowIcons = {
+            'ArrowUp': '↑',
+            'ArrowDown': '↓',
+            'ArrowLeft': '←',
+            'ArrowRight': '→'
+        };
+
+        const elements = {
+            score: document.getElementById('score'),
+            timer: document.getElementById('timer'),
+            timerBar: document.getElementById('timer-bar'),
+            arrowDisplay: document.getElementById('arrow-display'),
+            comboCount: document.getElementById('combo-count'),
+            overlay: document.getElementById('overlay'),
+            overlayMsg: document.getElementById('overlay-msg'),
+            startBtn: document.getElementById('start-btn'),
+            bgm: document.getElementById('bgm'),
+            seError: document.getElementById('se-error'),
+            seStart: document.getElementById('se-start'),
+            seSuccess: document.getElementById('se-success'),
+            muteBtn: document.getElementById('mute-btn'),
+            muteIcon: document.getElementById('mute-icon')
+        };
+
+        function initGame() {
+            state.score = 0;
+            state.timeLeft = CONFIG.gameTime;
+            state.combo = 0;
+            state.isPlaying = true;
+            elements.score.textContent = '0';
+            elements.comboCount.classList.add('opacity-0');
+            elements.overlay.classList.add('hidden');
+            
+            if (!state.isMuted) {
+                elements.seStart.currentTime = 0;
+                elements.seStart.play().catch(e => console.log("Start SE failed:", e));
+
+                elements.bgm.currentTime = 0;
+                elements.bgm.play().catch(e => console.log("BGM play failed:", e));
+            }
+            
+            generateNewSequence();
+            startTimer();
+        }
+
+        function generateNewSequence() {
+            state.arrows = [];
+            state.currentIndex = 0;
+            elements.arrowDisplay.innerHTML = '';
+            
+            const keys = Object.keys(arrowIcons);
+            for (let i = 0; i < CONFIG.arrowCount; i++) {
+                const randomKey = keys[Math.floor(Math.random() * keys.length)];
+                state.arrows.push(randomKey);
+                
+                const box = document.createElement('div');
+                box.className = 'arrow-box';
+                box.id = `arrow-${i}`;
+                box.textContent = arrowIcons[randomKey];
+                elements.arrowDisplay.appendChild(box);
+            }
+            updateActiveArrow();
+        }
+
+        function updateActiveArrow() {
+            const boxes = document.querySelectorAll('.arrow-box');
+            boxes.forEach((box, index) => {
+                box.classList.remove('active');
+                if (index === state.currentIndex) {
+                    box.classList.add('active');
+                }
+            });
+        }
+
+        function playErrorSE() {
+            if (!state.isMuted) {
+                elements.seError.currentTime = 0;
+                elements.seError.play().catch(e => console.log("SE play failed:", e));
+            }
+        }
+
+        function playSuccessSE() {
+            if (!state.isMuted) {
+                elements.seSuccess.currentTime = 0;
+                elements.seSuccess.play().catch(e => console.log("Success SE failed:", e));
+            }
+        }
+
+        function handleInput(key) {
+            if (!state.isPlaying) return;
+
+            const targetKey = state.arrows[state.currentIndex];
+            const currentBox = document.getElementById(`arrow-${state.currentIndex}`);
+
+            if (key === targetKey) {
+                currentBox.classList.remove('active');
+                currentBox.classList.add('completed');
+                state.currentIndex++;
+
+                if (state.currentIndex >= CONFIG.arrowCount) {
+                    completeSet();
+                } else {
+                    updateActiveArrow();
+                }
+            } else {
+                playErrorSE();
+                state.combo = 0;
+                elements.comboCount.classList.add('opacity-0');
+                currentBox.classList.add('error');
+                setTimeout(() => currentBox.classList.remove('error'), 200);
+                
+                state.currentIndex = 0;
+                const boxes = document.querySelectorAll('.arrow-box');
+                boxes.forEach(box => box.classList.remove('completed'));
+                updateActiveArrow();
+            }
+        }
+
+        function completeSet() {
+            playSuccessSE(); // 全入力成功時の音
+            state.combo++;
+            const points = CONFIG.scorePerSet + (state.combo * CONFIG.comboBonus);
+            state.score += points;
+            elements.score.textContent = state.score;
+
+            if (state.combo > 1) {
+                elements.comboCount.textContent = `${state.combo} COMBO`;
+                elements.comboCount.classList.remove('opacity-0');
+            }
+
+            setTimeout(() => {
+                generateNewSequence();
+            }, 100);
+        }
+
+        function startTimer() {
+            const startTime = Date.now();
+            const duration = CONFIG.gameTime * 1000;
+
+            state.timerId = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                state.timeLeft = Math.max(0, (duration - elapsed) / 1000);
+                
+                elements.timer.textContent = state.timeLeft.toFixed(1);
+                const progress = (state.timeLeft / CONFIG.gameTime) * 100;
+                elements.timerBar.style.width = `${progress}%`;
+
+                if (state.timeLeft <= 0) {
+                    endGame();
+                }
+            }, 50);
+        }
+
+        function endGame() {
+            state.isPlaying = false;
+            clearInterval(state.timerId);
+            elements.bgm.pause();
+            
+            elements.overlay.classList.remove('hidden');
+            elements.overlayMsg.innerHTML = `
+                <div class="text-xl mb-2">TIME UP!</div>
+                <div class="text-4xl font-bold text-white mb-2">${state.score}</div>
+                <div class="text-gray-400">SCORE</div>
+            `;
+            elements.startBtn.textContent = 'RETRY';
+        }
+
+        elements.muteBtn.addEventListener('click', () => {
+            state.isMuted = !state.isMuted;
+            if (state.isMuted) {
+                elements.bgm.pause();
+                elements.muteIcon.innerHTML = '<line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>';
+            } else {
+                if (state.isPlaying) elements.bgm.play();
+                elements.muteIcon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>';
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault();
+                handleInput(e.key);
+            }
+        });
+
+        elements.startBtn.addEventListener('click', initGame);
+
+    </script>
+</body>
+</html>
